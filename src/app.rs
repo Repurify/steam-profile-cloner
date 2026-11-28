@@ -952,18 +952,27 @@ impl App {
         let mut apply = false;
         let mut reroll = false;
         let mut cancel = false;
+        let ready = !self.busy;
         ui.horizontal(|ui| {
             if ui
-                .add(egui::Button::new(RichText::new("Apply both").strong()))
+                .add_enabled(
+                    ready,
+                    egui::Button::new(RichText::new("Apply both").strong()),
+                )
                 .clicked()
             {
                 apply = true;
             }
-            if ui.button("Reroll").clicked() {
+            if ui.add_enabled(ready, egui::Button::new("Reroll")).clicked() {
                 reroll = true;
             }
-            if ui.button("Cancel").clicked() {
+            if ui.add_enabled(ready, egui::Button::new("Cancel")).clicked() {
                 cancel = true;
+            }
+            if !ready {
+                ui.add_space(6.0);
+                ui.spinner();
+                ui.label(RichText::new("rolling…").size(10.0).color(MUTED));
             }
         });
         if apply {
@@ -971,7 +980,6 @@ impl App {
             let context = ui.ctx().clone();
             self.apply_mix(&context, mix);
         } else if reroll {
-            self.mix = None;
             let context = ui.ctx().clone();
             self.begin_random_mix(&context);
         } else if cancel {
