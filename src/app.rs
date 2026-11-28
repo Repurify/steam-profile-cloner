@@ -259,6 +259,8 @@ impl App {
                                 .and_then(|bytes| avatar_texture(ctx, "mix_pic", bytes));
                             self.pending_picture = None;
                             self.picture_tex = None;
+                            self.target = None;
+                            self.target_tex = None;
                             self.mix = Some(mix);
                         }
                         Err(error) => self.fail(error),
