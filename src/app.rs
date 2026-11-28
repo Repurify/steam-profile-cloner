@@ -995,18 +995,10 @@ impl App {
                 ui.label(RichText::new(heading).size(22.0).strong().color(TEXT));
                 ui.add_space(2.0);
                 if let Some(profile) = &mix.name_profile {
-                    ui.label(
-                        RichText::new(format!("name taken from ({})", profile.steamid))
-                            .size(10.5)
-                            .color(MUTED),
-                    );
+                    source_id_line(ui, "name taken from", &profile.steamid);
                 }
                 if let Some(profile) = &mix.pic_profile {
-                    ui.label(
-                        RichText::new(format!("picture taken from ({})", profile.steamid))
-                            .size(10.5)
-                            .color(MUTED),
-                    );
+                    source_id_line(ui, "picture taken from", &profile.steamid);
                 }
                 if let Some(url) = &mix.url {
                     ui.label(
@@ -1088,14 +1080,7 @@ impl App {
                 ui.painter().circle_filled(rect.center(), 28.0, FIELD);
             }
             ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(format!(
-                        "picture taken from ({})",
-                        picture.profile.steamid
-                    ))
-                    .size(12.0)
-                    .color(TEXT),
-                );
+                source_id_line(ui, "picture taken from", &picture.profile.steamid);
                 ui.horizontal(|ui| {
                     if ui.button("Apply picture").clicked() {
                         apply = true;
@@ -1312,12 +1297,7 @@ fn account_block(
         ui.vertical(|ui| match profile {
             Some(profile) => {
                 ui.label(RichText::new(&profile.name).size(14.0).strong().color(TEXT));
-                ui.label(
-                    RichText::new(&profile.steamid)
-                        .monospace()
-                        .size(10.0)
-                        .color(MUTED),
-                );
+                steam_id_link(ui, &profile.steamid);
             }
             None => {
                 ui.label(RichText::new(empty).size(13.0).color(MUTED));
@@ -1325,6 +1305,82 @@ fn account_block(
             }
         });
     });
+}
+
+fn source_id_line(ui: &mut egui::Ui, prefix: &str, steamid: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(
+            RichText::new(format!("{prefix} ("))
+                .monospace()
+                .size(10.5)
+                .color(MUTED),
+        );
+        steam_id_link(ui, steamid);
+        ui.label(RichText::new(")").monospace().size(10.5).color(MUTED));
+    });
+}
+
+fn steam_id_link(ui: &mut egui::Ui, steamid: &str) -> egui::Response {
+    let response = ui.add(
+        egui::Label::new(
+            RichText::new(steamid)
+                .monospace()
+                .size(10.5)
+                .color(MUTED),
+        )
+        .sense(egui::Sense::click()),
+    );
+    if response.hovered() {
+        let rect = response.rect;
+        ui.painter().line_segment(
+            [
+                egui::pos2(rect.left(), rect.bottom() - 2.0),
+                egui::pos2(rect.right(), rect.bottom() - 2.0),
+            ],
+            egui::Stroke::new(1.0, Color32::from_rgb(102, 192, 244)),
+        );
+    }
+    if response.clicked() {
+        open_profile_in_chrome(steamid);
+    }
+    if response.hovered() {
+        response.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        response
+    }
+}
+
+fn open_profile_in_chrome(steamid: &str) {
+    let url = format!("https://steamcommunity.com/profiles/{steamid}");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        let mut candidates = vec![
+            std::path::PathBuf::from(r"C:\Program Files\Google\Chrome\Application\chrome.exe"),
+            std::path::PathBuf::from(
+                r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+            ),
+        ];
+        if let Ok(local) = std::env::var("LOCALAPPDATA") {
+            candidates.push(
+                std::path::Path::new(&local).join(r"Google\Chrome\Application\chrome.exe"),
+            );
+        }
+        if let Some(chrome) = candidates.into_iter().find(|path| path.exists()) {
+            let _ = std::process::Command::new(chrome)
+                .arg(&url)
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn();
+            return;
+        }
+        let _ = std::process::Command::new("cmd")
+            .args(["/C", "start", "", "chrome", &url])
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn();
+    }
 }
 
 fn spawn_texture(
