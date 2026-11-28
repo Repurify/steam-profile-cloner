@@ -468,7 +468,10 @@ pub fn random_profile(client: &Client, exclude: &HashSet<String>) -> Result<Prof
                     continue;
                 }
                 if let Ok(profile) = fetch_profile(client, &steamid) {
-                    if !exclude.contains(&profile.steamid) {
+                    if !exclude.contains(&profile.steamid)
+                        && !profile.avatar.is_empty()
+                        && download_image(client, &profile.avatar).is_ok()
+                    {
                         return Ok(profile);
                     }
                 }
