@@ -816,14 +816,15 @@ impl App {
                 ui.add_space(10.0);
 
                 let ready = self.session.is_some() && !self.busy;
-                let can_clone = ready && (self.target.is_some() || self.copy_url);
+                let can_apply = ready && (self.target.is_some() || self.copy_url || self.mix.is_some());
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(
-                            can_clone,
-                            egui::Button::new(RichText::new("Clone profile").strong())
+                            can_apply,
+                            egui::Button::new(RichText::new("Apply").strong())
                                 .min_size(egui::vec2(136.0, 30.0)),
                         )
+                        .on_hover_text("Clone the target, or apply the random mix shown below")
                         .clicked()
                     {
                         action = Some(Action::Clone);
@@ -880,7 +881,12 @@ impl App {
                 Action::Fetch => self.fetch_target(&context),
                 Action::RandomTarget => self.random_target(&context),
                 Action::Clone => {
-                    self.confirm = Some(Confirm::Clone(self.target.clone()));
+                    if let Some(mix) = self.mix.take() {
+                        let context = ctx.clone();
+                        self.apply_mix(&context, mix);
+                    } else {
+                        self.confirm = Some(Confirm::Clone(self.target.clone()));
+                    }
                 }
                 Action::RandomMix => self.begin_random_mix(&context),
                 Action::PastName => self.begin_past_name(&context),
@@ -949,20 +955,10 @@ impl App {
             });
         });
         ui.add_space(8.0);
-        let mut apply = false;
         let mut reroll = false;
         let mut cancel = false;
         let ready = !self.busy;
         ui.horizontal(|ui| {
-            if ui
-                .add_enabled(
-                    ready,
-                    egui::Button::new(RichText::new("Apply both").strong()),
-                )
-                .clicked()
-            {
-                apply = true;
-            }
             if ui.add_enabled(ready, egui::Button::new("Reroll")).clicked() {
                 reroll = true;
             }
@@ -975,11 +971,7 @@ impl App {
                 ui.label(RichText::new("rolling…").size(10.0).color(MUTED));
             }
         });
-        if apply {
-            self.mix = None;
-            let context = ui.ctx().clone();
-            self.apply_mix(&context, mix);
-        } else if reroll {
+        if reroll {
             let context = ui.ctx().clone();
             self.begin_random_mix(&context);
         } else if cancel {
