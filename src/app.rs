@@ -726,6 +726,11 @@ impl App {
                         .map(|session| format!("Session: {}", session.source))
                         .unwrap_or_else(|| "Session: not connected".into());
                     ui.label(RichText::new(source).size(10.0).color(DIM));
+                    ui.label(
+                        RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                            .size(10.0)
+                            .color(DIM),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.link(RichText::new("Paste cookie").size(10.0)).clicked() {
                             self.cookie_open = true;
@@ -752,7 +757,7 @@ impl App {
                 section(ui, "TARGET");
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    let width = (ui.available_width() - 170.0).max(220.0);
+                    let width = (ui.available_width() - 210.0).max(220.0);
                     ui.add(
                         egui::TextEdit::singleline(&mut self.url)
                             .hint_text("steamcommunity.com/id/name or /profiles/7656...")
@@ -766,9 +771,10 @@ impl App {
                     }
                     if ui
                         .add(
-                            egui::Button::new("Random")
-                                .min_size(egui::vec2(78.0, 26.0)),
+                            egui::Button::new("Random profile")
+                                .min_size(egui::vec2(112.0, 26.0)),
                         )
+                        .on_hover_text("Load one random person's profile into TARGET")
                         .clicked()
                     {
                         action = Some(Action::RandomTarget);
@@ -830,8 +836,8 @@ impl App {
                         action = Some(Action::Clone);
                     }
                     if ui
-                        .add_enabled(ready, egui::Button::new("Random mix"))
-                        .on_hover_text("Name from one random profile, picture from another")
+                        .add_enabled(ready, egui::Button::new("Random name + pic"))
+                        .on_hover_text("Name from one random profile, picture from a different random profile")
                         .clicked()
                     {
                         action = Some(Action::RandomMix);
