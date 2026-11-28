@@ -1,6 +1,6 @@
 [package]
 name = "profile-clone"
-version = "2.0.7"
+version = "2.0.8"
 edition = "2021"
 description = "Steam Profile Cloner — mirror a Steam profile's name and avatar onto the signed-in Steam client account"
 license = "MIT"
@@ -32,3 +32,6 @@ url = "2"
 opt-level = 2
 lto = false
 strip = true
+
+[build-dependencies]
+winres = "0.1"

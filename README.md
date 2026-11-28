@@ -24,7 +24,6 @@ Steam Community profile writes.
   (`/profiles/<id>/ajaxaliases/`), falling back to a random profile's history.
 - **Random picture** — one random profile's avatar, previewed inline.
 - Logs the exact source SteamID64 for the name and picture that were applied.
-- Missing avatars fall back to the Steam logo.
 
 ## Session discovery
 

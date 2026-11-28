@@ -24,7 +24,8 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1000.0, 820.0])
             .with_min_inner_size([900.0, 720.0])
-            .with_title("Steam Profile Cloner"),
+            .with_title("Steam Profile Cloner")
+            .with_icon(steam_icon()),
         ..Default::default()
     };
 
@@ -33,6 +34,31 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(|context| Ok(Box::new(app::App::new(context)))),
     )
+}
+
+fn steam_icon() -> egui::IconData {
+    let bytes = include_bytes!("../assets/steam_logo.png");
+    if let Ok(image) = image::load_from_memory(bytes) {
+        let image = image.to_rgba8();
+        let size = 256u32;
+        let resized = image::imageops::resize(
+            &image,
+            size,
+            size,
+            image::imageops::FilterType::Lanczos3,
+        );
+        egui::IconData {
+            rgba: resized.into_raw(),
+            width: size,
+            height: size,
+        }
+    } else {
+        egui::IconData {
+            rgba: vec![0, 0, 0, 0],
+            width: 1,
+            height: 1,
+        }
+    }
 }
 
 #[cfg(windows)]

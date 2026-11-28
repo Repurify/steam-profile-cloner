@@ -102,7 +102,6 @@ pub struct App {
     me_tex: Option<TextureHandle>,
     target_tex: Option<TextureHandle>,
     mix_pic_tex: Option<TextureHandle>,
-    steam_logo: Option<TextureHandle>,
     confirm: Option<Confirm>,
     mix: Option<MixData>,
     picture_tex: Option<TextureHandle>,
@@ -115,7 +114,6 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         install_style(&cc.egui_ctx);
-        let steam_logo = steam_logo_texture(&cc.egui_ctx);
         let (tx, rx) = channel();
 
         let app = Self {
@@ -137,7 +135,6 @@ impl App {
             me_tex: None,
             target_tex: None,
             mix_pic_tex: None,
-            steam_logo,
             confirm: None,
             mix: None,
             picture_tex: None,
@@ -855,7 +852,6 @@ impl App {
                         me.as_ref(),
                         self.me_tex.as_ref(),
                         "Not connected",
-                        self.steam_logo.as_ref(),
                     );
                     account_block(
                         &mut columns[1],
@@ -863,7 +859,6 @@ impl App {
                         self.target.as_ref(),
                         self.target_tex.as_ref(),
                         "No profile loaded",
-                        self.steam_logo.as_ref(),
                     );
                 });
 
@@ -932,7 +927,7 @@ impl App {
                 ui.separator();
                 ui.add_space(6.0);
                 section(ui, "LOG");
-                let height = ui.available_height().max(120.0);
+                let height = 110.0;
                 egui::ScrollArea::vertical()
                     .stick_to_bottom(true)
                     .auto_shrink([false, false])
@@ -1090,7 +1085,7 @@ impl App {
                     Color32::WHITE,
                 );
             } else {
-                steam_logo_placeholder(ui, rect, self.steam_logo.as_ref());
+                ui.painter().circle_filled(rect.center(), 28.0, FIELD);
             }
             ui.vertical(|ui| {
                 ui.label(
@@ -1290,7 +1285,6 @@ fn account_block(
     profile: Option<&Profile>,
     texture: Option<&TextureHandle>,
     empty: &str,
-    logo: Option<&TextureHandle>,
 ) {
     section(ui, title);
     ui.add_space(6.0);
@@ -1304,7 +1298,15 @@ fn account_block(
                 Color32::WHITE,
             );
         } else {
-            steam_logo_placeholder(ui, rect, logo);
+            ui.painter()
+                .circle_filled(rect.center(), 32.0, Color32::from_rgb(36, 39, 44));
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                "?",
+                egui::FontId::proportional(20.0),
+                DIM,
+            );
         }
         ui.add_space(10.0);
         ui.vertical(|ui| match profile {
@@ -1323,50 +1325,6 @@ fn account_block(
             }
         });
     });
-}
-
-fn steam_logo_placeholder(ui: &egui::Ui, rect: egui::Rect, logo: Option<&TextureHandle>) {
-    if let Some(texture) = logo {
-        ui.painter().image(
-            texture.id(),
-            rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    } else {
-        ui.painter().circle_filled(
-            rect.center(),
-            rect.width() * 0.5,
-            Color32::from_rgb(36, 39, 44),
-        );
-        ui.painter().text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            "Steam",
-            egui::FontId::proportional(11.0),
-            MUTED,
-        );
-    }
-}
-
-fn steam_logo_texture(ctx: &egui::Context) -> Option<TextureHandle> {
-    let bytes = include_bytes!("../assets/steam_logo.png");
-    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
-    let size = 128u32;
-    let resized = image::imageops::resize(
-        &image,
-        size,
-        size,
-        image::imageops::FilterType::Lanczos3,
-    );
-    let rgba = resized.into_raw();
-    let image =
-        egui::ColorImage::from_rgba_unmultiplied([size as usize, size as usize], &rgba);
-    Some(ctx.load_texture(
-        "steam_logo",
-        image,
-        egui::TextureOptions::LINEAR,
-    ))
 }
 
 fn spawn_texture(
