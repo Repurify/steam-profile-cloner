@@ -823,14 +823,15 @@ impl App {
 
                 let ready = self.session.is_some() && !self.busy;
                 let can_apply = ready && (self.target.is_some() || self.copy_url || self.mix.is_some());
+                let apply_label = if self.mix.is_some() { "Apply mix" } else { "Apply" };
                 ui.horizontal(|ui| {
                     if ui
                         .add_enabled(
                             can_apply,
-                            egui::Button::new(RichText::new("Apply").strong())
+                            egui::Button::new(RichText::new(apply_label).strong())
                                 .min_size(egui::vec2(136.0, 30.0)),
                         )
-                        .on_hover_text("Clone the target, or apply the random mix shown below")
+                        .on_hover_text("Apply the random mix shown below, or clone the target profile")
                         .clicked()
                     {
                         action = Some(Action::Clone);
