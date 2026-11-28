@@ -27,14 +27,13 @@ struct LogLine {
 
 #[derive(Clone)]
 struct MixData {
-    name_profile: Profile,
-    name_bytes: Vec<u8>,
-    pic_profile: Profile,
-    pic_bytes: Vec<u8>,
+    name_profile: Option<Profile>,
+    pic_profile: Option<Profile>,
+    pic_bytes: Option<Vec<u8>>,
     url: Option<String>,
-    data: Vec<u8>,
-    filename: String,
-    mime: String,
+    data: Option<Vec<u8>>,
+    filename: Option<String>,
+    mime: Option<String>,
 }
 
 #[derive(Clone)]
@@ -59,7 +58,6 @@ enum Confirm {
         changed: String,
         source: String,
     },
-    Picture(PicData),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -82,7 +80,6 @@ enum Msg {
 enum Action {
     Fetch,
     RandomTarget,
-    Clone,
     RandomMix,
     PastName,
     RandomPicture,
@@ -103,7 +100,6 @@ pub struct App {
     log: Vec<LogLine>,
     me_tex: Option<TextureHandle>,
     target_tex: Option<TextureHandle>,
-    mix_name_tex: Option<TextureHandle>,
     mix_pic_tex: Option<TextureHandle>,
     confirm: Option<Confirm>,
     mix: Option<MixData>,
@@ -137,7 +133,6 @@ impl App {
             }],
             me_tex: None,
             target_tex: None,
-            mix_name_tex: None,
             mix_pic_tex: None,
             confirm: None,
             mix: None,
@@ -253,10 +248,10 @@ impl App {
                     match result {
                         Ok(mix) => {
                             self.status = "Idle".into();
-                            self.mix_name_tex =
-                                avatar_texture(ctx, "mix_name", &mix.name_bytes);
-                            self.mix_pic_tex =
-                                avatar_texture(ctx, "mix_pic", &mix.pic_bytes);
+                            self.mix_pic_tex = mix
+                                .pic_bytes
+                                .as_deref()
+                                .and_then(|bytes| avatar_texture(ctx, "mix_pic", bytes));
                             self.mix = Some(mix);
                         }
                         Err(error) => self.fail(error),
@@ -468,21 +463,41 @@ impl App {
             self.fail("Connect to your Steam account first.");
             return;
         };
+        let copy_name = self.copy_name;
+        let copy_avatar = self.copy_avatar;
+        let copy_url = self.copy_url;
+        if !copy_name && !copy_avatar && !copy_url {
+            self.fail("Select Name, Picture or URL first.");
+            return;
+        }
         self.busy = true;
-        self.status = "Picking two random profiles…".into();
+        self.status = "Randomizing selected fields…".into();
         let tx = self.tx.clone();
         let context = ctx.clone();
-        let copy_url = self.copy_url;
         std::thread::spawn(move || {
             let result = (|| -> anyhow::Result<MixData> {
                 let mut exclude = HashSet::new();
                 exclude.insert(session.steamid.clone());
-                let name_profile = api::random_profile(&session.client, &exclude)?;
-                exclude.insert(name_profile.steamid.clone());
-                let pic_profile = api::random_profile(&session.client, &exclude)?;
-                let name_bytes = api::download_image(&session.client, &name_profile.avatar)?;
-                let pic_bytes = api::download_image(&session.client, &pic_profile.avatar)?;
-                let (data, filename, mime) = api::prepare_avatar(&pic_bytes)?;
+                let name_profile = if copy_name {
+                    Some(api::random_profile(&session.client, &exclude)?)
+                } else {
+                    None
+                };
+                if let Some(profile) = &name_profile {
+                    exclude.insert(profile.steamid.clone());
+                }
+                let pic_profile = if copy_avatar {
+                    Some(api::random_profile(&session.client, &exclude)?)
+                } else {
+                    None
+                };
+                let (pic_bytes, data, filename, mime) = if let Some(profile) = &pic_profile {
+                    let bytes = api::download_image(&session.client, &profile.avatar)?;
+                    let (data, filename, mime) = api::prepare_avatar(&bytes)?;
+                    (Some(bytes), Some(data), Some(filename), Some(mime))
+                } else {
+                    (None, None, None, None)
+                };
                 let url = if copy_url {
                     Some(api::random_custom_url(&session.client, "")?)
                 } else {
@@ -490,7 +505,6 @@ impl App {
                 };
                 Ok(MixData {
                     name_profile,
-                    name_bytes,
                     pic_profile,
                     pic_bytes,
                     url,
@@ -514,27 +528,37 @@ impl App {
         let context = ctx.clone();
         std::thread::spawn(move || {
             let result = (|| -> anyhow::Result<DoneInfo> {
-                api::save_profile(
-                    &session.client,
-                    &session.steamid,
-                    &session.sessionid,
-                    Some(&mix.name_profile.name),
-                    mix.url.as_deref(),
-                )?;
-                api::set_avatar(
-                    &session.client,
-                    &session.steamid,
-                    &session.sessionid,
-                    mix.data.clone(),
-                    &mix.filename,
-                    &mix.mime,
-                )?;
+                let name = mix.name_profile.as_ref().map(|profile| profile.name.as_str());
+                if name.is_some() || mix.url.is_some() {
+                    api::save_profile(
+                        &session.client,
+                        &session.steamid,
+                        &session.sessionid,
+                        name,
+                        mix.url.as_deref(),
+                    )?;
+                }
+                if let (Some(data), Some(filename), Some(mime)) =
+                    (&mix.data, &mix.filename, &mix.mime)
+                {
+                    api::set_avatar(
+                        &session.client,
+                        &session.steamid,
+                        &session.sessionid,
+                        data.clone(),
+                        filename,
+                        mime,
+                    )?;
+                }
                 std::thread::sleep(Duration::from_millis(1400));
                 let fresh = api::fetch_profile(&session.client, &session.steamid)?;
-                let mut lines = vec![
-                    format!("name taken from ({})", mix.name_profile.steamid),
-                    format!("picture taken from ({})", mix.pic_profile.steamid),
-                ];
+                let mut lines = Vec::new();
+                if let Some(profile) = &mix.name_profile {
+                    lines.push(format!("name taken from ({})", profile.steamid));
+                }
+                if let Some(profile) = &mix.pic_profile {
+                    lines.push(format!("picture taken from ({})", profile.steamid));
+                }
                 if let Some(url) = &mix.url {
                     lines.push(format!("url set to steamcommunity.com/id/{url}"));
                 }
@@ -674,6 +698,17 @@ impl App {
         });
     }
 
+    fn request_apply(&mut self, ctx: &egui::Context) {
+        if self.busy || self.confirm.is_some() {
+            return;
+        }
+        if let Some(mix) = self.mix.take() {
+            self.apply_mix(ctx, mix);
+        } else {
+            self.confirm = Some(Confirm::Clone(self.target.clone()));
+        }
+    }
+
     fn header(&mut self, ctx: &egui::Context) {
         egui::TopBottomPanel::top("header")
             .frame(
@@ -732,9 +767,32 @@ impl App {
                             .color(DIM),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let can_apply = self.session.is_some()
+                            && !self.busy
+                            && (self.target.is_some() || self.copy_url || self.mix.is_some());
+                        let fill = if can_apply {
+                            Color32::from_rgb(58, 117, 162)
+                        } else {
+                            Color32::from_rgb(38, 42, 48)
+                        };
+                        let text = if can_apply { Color32::WHITE } else { DIM };
+                        let button = egui::Button::new(
+                            RichText::new("Apply").size(12.0).strong().color(text),
+                        )
+                        .min_size(egui::vec2(96.0, 30.0))
+                        .fill(fill);
+                        if ui
+                            .add_enabled(can_apply, button)
+                            .on_hover_text("Apply the current selection or random mix")
+                            .clicked()
+                        {
+                            self.request_apply(ctx);
+                        }
+                        ui.add_space(14.0);
                         if ui.link(RichText::new("Paste cookie").size(10.0)).clicked() {
                             self.cookie_open = true;
                         }
+                        ui.add_space(6.0);
                         if ui.link(RichText::new("Refresh").size(10.0)).clicked() {
                             let context = ctx.clone();
                             self.refresh_session(&context);
@@ -822,23 +880,10 @@ impl App {
                 ui.add_space(10.0);
 
                 let ready = self.session.is_some() && !self.busy;
-                let can_apply = ready && (self.target.is_some() || self.copy_url || self.mix.is_some());
-                let apply_label = if self.mix.is_some() { "Apply mix" } else { "Apply" };
                 ui.horizontal(|ui| {
                     if ui
-                        .add_enabled(
-                            can_apply,
-                            egui::Button::new(RichText::new(apply_label).strong())
-                                .min_size(egui::vec2(136.0, 30.0)),
-                        )
-                        .on_hover_text("Apply the random mix shown below, or clone the target profile")
-                        .clicked()
-                    {
-                        action = Some(Action::Clone);
-                    }
-                    if ui
-                        .add_enabled(ready, egui::Button::new("Random name + pic"))
-                        .on_hover_text("Name from one random profile, picture from a different random profile")
+                        .add_enabled(ready, egui::Button::new("Randomize Selected"))
+                        .on_hover_text("Randomize only the checked fields")
                         .clicked()
                     {
                         action = Some(Action::RandomMix);
@@ -887,14 +932,6 @@ impl App {
             match action {
                 Action::Fetch => self.fetch_target(&context),
                 Action::RandomTarget => self.random_target(&context),
-                Action::Clone => {
-                    if let Some(mix) = self.mix.take() {
-                        let context = ctx.clone();
-                        self.apply_mix(&context, mix);
-                    } else {
-                        self.confirm = Some(Confirm::Clone(self.target.clone()));
-                    }
-                }
                 Action::RandomMix => self.begin_random_mix(&context),
                 Action::PastName => self.begin_past_name(&context),
                 Action::RandomPicture => self.begin_random_picture(&context),
@@ -914,44 +951,44 @@ impl App {
         ui.add_space(8.0);
         section(ui, "RANDOM MIX");
         ui.add_space(6.0);
+        let has_pic = self.mix_pic_tex.is_some();
         ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
-            if let Some(texture) = self.mix_pic_tex.as_ref() {
-                ui.painter().image(
-                    texture.id(),
-                    rect,
-                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                    Color32::WHITE,
-                );
-            } else {
-                ui.painter()
-                    .circle_filled(rect.center(), 44.0, Color32::from_rgb(36, 39, 44));
+            if has_pic {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(88.0, 88.0), egui::Sense::hover());
+                if let Some(texture) = self.mix_pic_tex.as_ref() {
+                    ui.painter().image(
+                        texture.id(),
+                        rect,
+                        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                ui.add_space(10.0);
             }
-            ui.add_space(10.0);
             ui.vertical(|ui| {
-                ui.label(
-                    RichText::new(&mix.name_profile.name)
-                        .size(22.0)
-                        .strong()
-                        .color(TEXT),
-                );
+                let heading = mix
+                    .name_profile
+                    .as_ref()
+                    .map(|profile| profile.name.clone())
+                    .or_else(|| mix.url.as_ref().map(|_| "Custom URL".to_string()))
+                    .unwrap_or_else(|| "New avatar".to_string());
+                ui.label(RichText::new(heading).size(22.0).strong().color(TEXT));
                 ui.add_space(2.0);
-                ui.label(
-                    RichText::new(format!(
-                        "name taken from ({})",
-                        mix.name_profile.steamid
-                    ))
-                    .size(10.5)
-                    .color(MUTED),
-                );
-                ui.label(
-                    RichText::new(format!(
-                        "picture taken from ({})",
-                        mix.pic_profile.steamid
-                    ))
-                    .size(10.5)
-                    .color(MUTED),
-                );
+                if let Some(profile) = &mix.name_profile {
+                    ui.label(
+                        RichText::new(format!("name taken from ({})", profile.steamid))
+                            .size(10.5)
+                            .color(MUTED),
+                    );
+                }
+                if let Some(profile) = &mix.pic_profile {
+                    ui.label(
+                        RichText::new(format!("picture taken from ({})", profile.steamid))
+                            .size(10.5)
+                            .color(MUTED),
+                    );
+                }
                 if let Some(url) = &mix.url {
                     ui.label(
                         RichText::new(format!("url: steamcommunity.com/id/{url}"))
@@ -1039,7 +1076,6 @@ impl App {
         let Some(confirm) = self.confirm.clone() else {
             return;
         };
-        let picture_tex = self.picture_tex.clone();
         let copy_name = self.copy_name;
         let copy_avatar = self.copy_avatar;
         let copy_url = self.copy_url;
@@ -1095,24 +1131,6 @@ impl App {
                             );
                         }
                     }
-                    Confirm::Picture(picture) => {
-                        let (rect, _) =
-                            ui.allocate_exact_size(egui::vec2(72.0, 72.0), egui::Sense::hover());
-                        if let Some(texture) = picture_tex.as_ref() {
-                            ui.painter().image(
-                                texture.id(),
-                                rect,
-                                egui::Rect::from_min_max(
-                                    egui::pos2(0.0, 0.0),
-                                    egui::pos2(1.0, 1.0),
-                                ),
-                                Color32::WHITE,
-                            );
-                        } else {
-                            ui.painter().circle_filled(rect.center(), 34.0, FIELD);
-                        }
-                        ui.label(format!("Use this picture from {}?", picture.profile.source_label()));
-                    }
                 }
 
                 ui.add_space(12.0);
@@ -1131,7 +1149,6 @@ impl App {
 
         if apply {
             self.confirm = None;
-            self.picture_tex = None;
             match confirm {
                 Confirm::Clone(profile) => {
                     let context = ctx.clone();
@@ -1141,80 +1158,9 @@ impl App {
                     let context = ctx.clone();
                     self.apply_past_name(&context, name, source);
                 }
-                Confirm::Picture(picture) => {
-                    let context = ctx.clone();
-                    self.apply_picture(&context, picture);
-                }
             }
         } else if cancel || !open {
             self.confirm = None;
-            self.picture_tex = None;
-        }
-    }
-
-    fn mix_window(&mut self, ctx: &egui::Context) {
-        let Some(mix) = self.mix.clone() else {
-            return;
-        };
-        let mut open = true;
-        let mut apply = false;
-        let mut reroll = false;
-        let mut cancel = false;
-
-        egui::Window::new("Random mix")
-            .open(&mut open)
-            .resizable(false)
-            .collapsible(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.set_min_width(520.0);
-                ui.label(
-                    RichText::new("Two different random profiles: one supplies the name, the other the picture.")
-                        .size(10.5)
-                        .color(MUTED),
-                );
-                ui.add_space(10.0);
-                ui.columns(2, |columns| {
-                    mix_column(
-                        &mut columns[0],
-                        "NEW NAME",
-                        &mix.name_profile,
-                        self.mix_name_tex.as_ref(),
-                    );
-                    mix_column(
-                        &mut columns[1],
-                        "NEW PICTURE",
-                        &mix.pic_profile,
-                        self.mix_pic_tex.as_ref(),
-                    );
-                });
-                ui.add_space(12.0);
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancel = true;
-                    }
-                    if ui.button("Reroll").clicked() {
-                        reroll = true;
-                    }
-                    if ui
-                        .add(egui::Button::new(RichText::new("Apply both").strong()))
-                        .clicked()
-                    {
-                        apply = true;
-                    }
-                });
-            });
-
-        if apply {
-            self.mix = None;
-            let context = ctx.clone();
-            self.apply_mix(&context, mix);
-        } else if reroll {
-            self.mix = None;
-            let context = ctx.clone();
-            self.begin_random_mix(&context);
-        } else if cancel || !open {
-            self.mix = None;
         }
     }
 
@@ -1338,71 +1284,6 @@ fn account_block(
     });
 }
 
-fn mix_column(
-    ui: &mut egui::Ui,
-    title: &str,
-    profile: &Profile,
-    texture: Option<&TextureHandle>,
-) {
-    section(ui, title);
-    ui.add_space(5.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(84.0, 84.0), egui::Sense::hover());
-    if let Some(texture) = texture {
-        ui.painter().image(
-            texture.id(),
-            rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            Color32::WHITE,
-        );
-    } else {
-        ui.painter()
-            .circle_filled(rect.center(), 42.0, Color32::from_rgb(36, 39, 44));
-    }
-    ui.add_space(4.0);
-    ui.label(RichText::new(&profile.name).size(13.0).strong().color(TEXT));
-    ui.label(
-        RichText::new(&profile.steamid)
-            .monospace()
-            .size(10.0)
-            .color(MUTED),
-    );
-}
-
-fn mix_source(
-    ui: &mut egui::Ui,
-    label: &str,
-    profile: &Profile,
-    texture: Option<&TextureHandle>,
-) {
-    section(ui, label);
-    ui.add_space(4.0);
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(56.0, 56.0), egui::Sense::hover());
-        if let Some(texture) = texture {
-            ui.painter().image(
-                texture.id(),
-                rect,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-                Color32::WHITE,
-            );
-        } else {
-            ui.painter().circle_filled(rect.center(), 28.0, Color32::from_rgb(36, 39, 44));
-        }
-        ui.vertical(|ui| {
-            ui.label(RichText::new(&profile.name).size(12.0).strong().color(TEXT));
-            ui.label(
-                RichText::new(format!(
-                    "{} taken from ({})",
-                    label.to_lowercase(),
-                    profile.steamid
-                ))
-                .size(10.0)
-                .color(MUTED),
-            );
-        });
-    });
-}
-
 fn spawn_texture(
     ctx: &egui::Context,
     tx: Sender<Msg>,
@@ -1517,3 +1398,4 @@ fn install_style(ctx: &egui::Context) {
     );
     ctx.set_style(style);
 }
+
