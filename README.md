@@ -11,19 +11,20 @@ Steam Community profile writes.
 
 ## Features
 
-- **Clone profile** — tick Name, Picture and/or URL; fetches the target from a
-  `/profiles/<steamid64>` or `/id/<vanity>` URL and applies the selected fields.
-- **Random mix** — name from one random real profile and picture from a
-  **different** random profile, previewed inline on the main window with
-  `Apply both` / `Reroll` / `Cancel`.
+- **Clone a profile** from a `/profiles/<steamid64>` or `/id/<vanity>` URL, or
+  a SteamID.
+- **Name / Picture / Random URL** toggles — apply only what you select.
+- **Randomize Selected** — generates only the checked fields. Name and picture
+  can come from two different random profiles. The random custom URL is
+  checked against Steam and mutated if taken.
+- **One active preview** — loading a target clears a pending random mix, and
+  generating a mix clears the target. Apply always acts on the single visible
+  preview: the target, or the random mix.
 - **Past name** — random name from public Steam alias history
   (`/profiles/<id>/ajaxaliases/`), falling back to a random profile's history.
 - **Random picture** — one random profile's avatar, previewed inline.
-- **URL (random)** — optional, **off by default**. Generates a 12-character
-  alphanumeric custom URL, checks `/id/<candidate>/`, and changes three
-  characters if the name is taken before trying again.
-- Logs name/picture sources as `name taken from (7656119...)` and
-  `picture taken from (7656119...)`.
+- Logs the exact source SteamID64 for the name and picture that were applied.
+- Missing avatars fall back to the Steam logo.
 
 ## Session discovery
 
@@ -49,9 +50,10 @@ The exe is `target\release\profile-clone.exe`. `build.bat` copies it to
 ## Notes
 
 - Steam rate-limits name/URL changes; the app surfaces the server message.
-- The URL checkbox is deliberately off by default; name and picture are on.
-- Avatars are normalised to 184×184 JPEG (GIFs under 1 MB pass through).
-- Nothing is written to disk except temporary cookie copies and logs.
+- Name and picture are selected by default; the random URL option is off by
+  default.
+- Avatars are normalised to 184×184 JPEG (small GIFs pass through).
+- The app writes only temporary cookie copies and logs.
 
 ## Debug
 
@@ -60,3 +62,12 @@ target\debug\profile-clone.exe --check
 target\debug\profile-clone.exe --check https://steamcommunity.com/id/someone
 target\debug\profile-clone.exe --random-url
 ```
+
+## Trademark
+
+Steam and the Steam logo are trademarks of Valve Corporation. This project is
+not affiliated with or endorsed by Valve.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

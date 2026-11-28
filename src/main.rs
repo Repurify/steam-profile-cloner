@@ -24,12 +24,12 @@ fn main() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([1000.0, 820.0])
             .with_min_inner_size([900.0, 720.0])
-            .with_title("Profile Clone"),
+            .with_title("Steam Profile Cloner"),
         ..Default::default()
     };
 
     eframe::run_native(
-        "Profile Clone",
+        "Steam Profile Cloner",
         options,
         Box::new(|context| Ok(Box::new(app::App::new(context)))),
     )
@@ -66,7 +66,7 @@ fn run_random_url() -> i32 {
 }
 
 fn run_check(inputs: &[String]) -> i32 {
-    println!("Profile Clone — session check");
+    println!("Steam Profile Cloner — session check");
     let session = match session::discover_session() {
         Ok(session) => session,
         Err(error) => {
