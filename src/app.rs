@@ -80,6 +80,7 @@ enum Msg {
 enum Action {
     Fetch,
     RandomTarget,
+    Clone,
     RandomMix,
     PastName,
     RandomPicture,
@@ -229,6 +230,10 @@ impl App {
                                 ),
                                 MUTED,
                             );
+                            self.mix = None;
+                            self.mix_pic_tex = None;
+                            self.pending_picture = None;
+                            self.picture_tex = None;
                             if let Some(session) = self.session.clone() {
                                 spawn_texture(
                                     ctx,
@@ -252,6 +257,8 @@ impl App {
                                 .pic_bytes
                                 .as_deref()
                                 .and_then(|bytes| avatar_texture(ctx, "mix_pic", bytes));
+                            self.pending_picture = None;
+                            self.picture_tex = None;
                             self.mix = Some(mix);
                         }
                         Err(error) => self.fail(error),
@@ -284,6 +291,8 @@ impl App {
                             self.target = Some(data.profile.clone());
                             self.target_tex = self.picture_tex.clone();
                             self.pending_picture = Some(data);
+                            self.mix = None;
+                            self.mix_pic_tex = None;
                         }
                         Err(error) => self.fail(error),
                     }
@@ -343,6 +352,10 @@ impl App {
             self.fail("Paste a Steam profile URL first.");
             return;
         }
+        self.mix = None;
+        self.mix_pic_tex = None;
+        self.pending_picture = None;
+        self.picture_tex = None;
         self.busy = true;
         self.status = "Loading the target profile…".into();
         let tx = self.tx.clone();
@@ -360,6 +373,10 @@ impl App {
             self.fail("Connect to your Steam account first.");
             return;
         };
+        self.mix = None;
+        self.mix_pic_tex = None;
+        self.pending_picture = None;
+        self.picture_tex = None;
         self.busy = true;
         self.status = "Finding a random profile…".into();
         let tx = self.tx.clone();
@@ -767,28 +784,6 @@ impl App {
                             .color(DIM),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let can_apply = self.session.is_some()
-                            && !self.busy
-                            && (self.target.is_some() || self.copy_url || self.mix.is_some());
-                        let fill = if can_apply {
-                            Color32::from_rgb(58, 117, 162)
-                        } else {
-                            Color32::from_rgb(38, 42, 48)
-                        };
-                        let text = if can_apply { Color32::WHITE } else { DIM };
-                        let button = egui::Button::new(
-                            RichText::new("Apply").size(12.0).strong().color(text),
-                        )
-                        .min_size(egui::vec2(96.0, 30.0))
-                        .fill(fill);
-                        if ui
-                            .add_enabled(can_apply, button)
-                            .on_hover_text("Apply the current selection or random mix")
-                            .clicked()
-                        {
-                            self.request_apply(ctx);
-                        }
-                        ui.add_space(14.0);
                         if ui.link(RichText::new("Paste cookie").size(10.0)).clicked() {
                             self.cookie_open = true;
                         }
@@ -881,6 +876,27 @@ impl App {
 
                 let ready = self.session.is_some() && !self.busy;
                 ui.horizontal(|ui| {
+                    if self.mix.is_none() {
+                        let can_apply = ready && (self.target.is_some() || self.copy_url);
+                        let fill = if can_apply {
+                            Color32::from_rgb(58, 117, 162)
+                        } else {
+                            Color32::from_rgb(38, 42, 48)
+                        };
+                        let text = if can_apply { Color32::WHITE } else { DIM };
+                        let button = egui::Button::new(
+                            RichText::new("Apply").size(12.0).strong().color(text),
+                        )
+                        .min_size(egui::vec2(96.0, 30.0))
+                        .fill(fill);
+                        if ui
+                            .add_enabled(can_apply, button)
+                            .on_hover_text("Clone the selected target details")
+                            .clicked()
+                        {
+                            action = Some(Action::Clone);
+                        }
+                    }
                     if ui
                         .add_enabled(ready, egui::Button::new("Randomize Selected"))
                         .on_hover_text("Randomize only the checked fields")
@@ -932,6 +948,7 @@ impl App {
             match action {
                 Action::Fetch => self.fetch_target(&context),
                 Action::RandomTarget => self.random_target(&context),
+                Action::Clone => self.request_apply(&context),
                 Action::RandomMix => self.begin_random_mix(&context),
                 Action::PastName => self.begin_past_name(&context),
                 Action::RandomPicture => self.begin_random_picture(&context),
@@ -1001,6 +1018,7 @@ impl App {
         ui.add_space(8.0);
         let mut reroll = false;
         let mut cancel = false;
+        let mut apply = false;
         let ready = !self.busy;
         ui.horizontal(|ui| {
             if ui.add_enabled(ready, egui::Button::new("Reroll")).clicked() {
@@ -1014,12 +1032,35 @@ impl App {
                 ui.spinner();
                 ui.label(RichText::new("rolling…").size(10.0).color(MUTED));
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let fill = if ready {
+                    Color32::from_rgb(58, 117, 162)
+                } else {
+                    Color32::from_rgb(38, 42, 48)
+                };
+                let text = if ready { Color32::WHITE } else { DIM };
+                let button = egui::Button::new(
+                    RichText::new("Apply").size(12.0).strong().color(text),
+                )
+                .min_size(egui::vec2(96.0, 30.0))
+                .fill(fill);
+                if ui
+                    .add_enabled(ready, button)
+                    .on_hover_text("Apply this random selection")
+                    .clicked()
+                {
+                    apply = true;
+                }
+            });
         });
         if reroll {
             let context = ui.ctx().clone();
             self.begin_random_mix(&context);
         } else if cancel {
             self.mix = None;
+        } else if apply {
+            let context = ui.ctx().clone();
+            self.request_apply(&context);
         }
     }
 
