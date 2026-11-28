@@ -1,0 +1,34 @@
+[package]
+name = "profile-clone"
+version = "1.0.0"
+edition = "2021"
+description = "Mirror a Steam profile's name and avatar onto the signed-in Steam client account"
+license = "MIT"
+
+[[bin]]
+name = "profile-clone"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.29", default-features = false, features = ["default_fonts", "glow"] }
+egui = "0.29"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "cookies", "multipart", "json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+roxmltree = "0.20"
+quick-xml = "0.36"
+aes-gcm = "0.10"
+base64 = "0.22"
+percent-encoding = "2"
+rand = "0.8"
+anyhow = "1"
+winreg = "0.52"
+rusqlite = { version = "0.32", features = ["bundled"] }
+regex = "1"
+url = "2"
+
+[profile.release]
+opt-level = 2
+lto = false
+strip = true

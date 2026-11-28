@@ -1,17 +1,4 @@
-# Python
-.venv/
-__pycache__/
-*.py[cod]
-*.pyo
-
-# PyInstaller
-build/
-dist/
-*.spec
-
-# App runtime data (backups contain the user's profile details)
-data/
+/target
 *.log
-
-# Prebuilt binary (published as a release asset instead)
-ProfileClone.exe
+SteamProfileCloner.exe
+/data

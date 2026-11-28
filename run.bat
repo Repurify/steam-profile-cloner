@@ -1,13 +1,12 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if exist "%~dp0ProfileClone.exe" (
-  start "" "%~dp0ProfileClone.exe"
-  exit /b
-)
-if exist ".venv\Scripts\pythonw.exe" (
-  start "" ".venv\Scripts\pythonw.exe" "%~dp0app.py"
+if exist "SteamProfileCloner.exe" (
+  start "" "%~dp0SteamProfileCloner.exe"
+) else if exist "target\release\profile-clone.exe" (
+  start "" "%~dp0target\release\profile-clone.exe"
 ) else (
-  start "" pythonw "%~dp0app.py"
+  echo Build it first with build.bat
+  pause
 )
 endlocal

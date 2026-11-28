@@ -1,75 +1,62 @@
-# Profile Clone
+# Steam Profile Cloner
 
-A small Windows desktop app that copies a Steam profile's **display name** and
-**profile picture** onto the account currently signed in to the Steam client.
+Native Windows desktop app (Rust + egui) that mirrors a Steam profile's
+**display name** and **profile picture** onto the account currently signed in
+to the Steam client — plus optional random name/picture mixing and a random
+custom URL.
 
-No password is typed into the app. It reads the Steam client's own Chromium
-session cookie from disk, decrypts it with your Windows user key (DPAPI), and
-uses that session just like the Steam client's built-in browser does.
+No password is entered. The app reads the Steam client's own CEF session
+cookie, decrypts it with the Windows DPAPI key, and uses that session for the
+Steam Community profile writes.
 
-## Run
+## Features
 
-Double-click `ProfileClone.exe` (or `run.bat`).
+- **Clone profile** — tick Name, Picture and/or URL; fetches the target from a
+  `/profiles/<steamid64>` or `/id/<vanity>` URL and applies the selected fields.
+- **Random mix** — name from one random real profile and picture from a
+  **different** random profile, previewed inline on the main window with
+  `Apply both` / `Reroll` / `Cancel`.
+- **Past name** — random name from public Steam alias history
+  (`/profiles/<id>/ajaxaliases/`), falling back to a random profile's history.
+- **Random picture** — one random profile's avatar, previewed inline.
+- **URL (random)** — optional, **off by default**. Generates a 12-character
+  alphanumeric custom URL, checks `/id/<candidate>/`, and changes three
+  characters if the name is taken before trying again.
+- Logs name/picture sources as `name taken from (7656119...)` and
+  `picture taken from (7656119...)`.
 
-The window shows your account on the left. Paste a profile URL such as
+## Session discovery
+
+1. `%LOCALAPPDATA%\Steam\htmlcache`
+2. `<Steam>\config\htmlcache`
+3. Sandboxie boxes under `C:\Sandbox\<user>\<box>\...`
+
+The Steam client keeps `Cookies` open with no sharing. The app locates the
+owning handle in the CEF **network service** process, duplicates it, reads the
+SQLite database with `NtReadFile`, then decrypts `v10`/`v11` cookies with
+DPAPI + AES-256-GCM. If that fails, paste a `steamLoginSecure` cookie from a
+browser via **Paste cookie**.
+
+## Build
 
 ```
-https://steamcommunity.com/id/someone
-https://steamcommunity.com/profiles/<steamid64>
+cargo build --release
 ```
 
-press **FETCH**, then **CLONE PROFILE**. Tick or untick name/picture as needed.
-Every clone saves your previous name and picture, so **Restore last profile**
-puts them back.
-
-## Requirements
-
-- Windows, Steam installed and signed in.
-- The Steam client can be running normally or inside **Sandboxie**; both cookie
-  stores are detected automatically.
-- Internet access to steamcommunity.com.
-
-## How the session is found
-
-1. `%LOCALAPPDATA%\Steam\htmlcache` (normal Steam client).
-2. `<Steam>\config\htmlcache` (older clients).
-3. `C:\Sandbox\<user>\<box>\user\current\AppData\Local\Steam\htmlcache` and the
-   `drive\C\...` layout (Sandboxie).
-
-The Steam client keeps the cookie database open with no sharing, so the app
-finds the owning file handle inside the CEF **network service** process,
-duplicates it, and reads the database through that handle. It then decrypts the
-`os_crypt` key with DPAPI and the `v10`/`v11` AES-GCM cookie values, and loads
-`steamLoginSecure` + `sessionid` into a requests session.
-
-If the session cannot be read (Steam closed, locked DB, signed out), use
-**Paste cookies**: open steamcommunity.com in a browser, F12 → Application →
-Cookies, copy `steamLoginSecure` (and `sessionid`), paste it in.
-
-## Verified
-
-- Session discovery against a live, Sandboxie-hosted Steam client.
-- Target profile fetch (name + avatar).
-- No-op write test: name re-saved and current avatar re-uploaded, both accepted
-  by Steam (uploaded asset returned HTTP 200).
+The exe is `target\release\profile-clone.exe`. `build.bat` copies it to
+`SteamProfileCloner.exe`; `run.bat` launches the built exe.
 
 ## Notes
 
-- Steam rate-limits name changes if you do them too often; the app shows the
-  server's message.
-- Avatars are normalised to a 184×184 JPEG (animated GIFs under 1 MB are kept
-  as GIF).
-- Copying a name that Steam's profanity filter rejects will fail with Steam's
-  own error message.
-- `data/backup.json` and `data/backup_avatar.bin` hold the last profile so you
-  can restore it.
+- Steam rate-limits name/URL changes; the app surfaces the server message.
+- The URL checkbox is deliberately off by default; name and picture are on.
+- Avatars are normalised to 184×184 JPEG (GIFs under 1 MB pass through).
+- Nothing is written to disk except temporary cookie copies and logs.
 
 ## Debug
 
 ```
-run-console.bat --check
-run-console.bat --check https://steamcommunity.com/id/someone
+target\debug\profile-clone.exe --check
+target\debug\profile-clone.exe --check https://steamcommunity.com/id/someone
+target\debug\profile-clone.exe --random-url
 ```
-
-`--check` prints the detected session and fetches the target profile without
-changing anything. `selftest.py` performs the no-op write test.
