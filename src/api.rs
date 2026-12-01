@@ -1,11 +1,12 @@
 //! Steam Community profile reads and writes.
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use anyhow::{anyhow, bail, Context, Result};
 use rand::seq::SliceRandom;
 use rand::Rng;
+use regex::Regex;
 use reqwest::blocking::multipart::{Form, Part};
 use reqwest::blocking::Client;
 use serde_json::Value;
@@ -189,11 +190,36 @@ pub fn fetch_profile(client: &Client, input: &str) -> Result<Profile> {
         Parsed::Vanity(vanity) => resolve_vanity(client, &vanity)?,
         Parsed::My => resolve_my(client)?,
     };
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis())
+        .unwrap_or(0);
     let text = get_text(
         client,
-        &format!("{COMMUNITY}/profiles/{steamid}/?xml=1&l=english"),
+        &format!("{COMMUNITY}/profiles/{steamid}/?xml=1&l=english&t={stamp}"),
     )?;
     parse_profile(&text, &steamid)
+}
+
+pub fn fetch_profile_settled(
+    client: &Client,
+    steamid: &str,
+    old_name: &str,
+    old_avatar: &str,
+    expect_name: bool,
+    expect_avatar: bool,
+) -> Result<Profile> {
+    let mut fresh = fetch_profile(client, steamid)?;
+    for _ in 0..5 {
+        let name_ok = !expect_name || fresh.name != old_name;
+        let avatar_ok = !expect_avatar || fresh.avatar != old_avatar;
+        if name_ok && avatar_ok {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(700));
+        fresh = fetch_profile(client, steamid)?;
+    }
+    Ok(fresh)
 }
 
 pub fn download_image(client: &Client, url: &str) -> Result<Vec<u8>> {
@@ -414,7 +440,30 @@ pub fn set_avatar(
 }
 
 // --------------------------------------------------------------------------- random
-const GROUPS: &[&str] = &["SteamUniverse", "SteamLadder", "tf2trade", "steamcommunity"];
+const GROUPS: &[&str] = &[
+    "SteamUniverse",
+    "steamcommunity",
+    "steamgifts",
+    "steamdb",
+    "tf2",
+    "dota2",
+    "csgo",
+    "gmod",
+    "rust",
+    "warframe",
+    "terraria",
+    "stardewvalley",
+    "skyrim",
+    "rocketleague",
+    "gtav",
+    "pcgamer",
+];
+
+const REVIEW_APPS: &[&str] = &[
+    "730", "570", "440", "578080", "1172470", "236390", "238960", "413150",
+    "105600", "489830", "271590", "252490", "359550", "1091500", "1599340",
+    "1245620",
+];
 static GROUP_PAGES: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
 
 fn group_pages(client: &Client, group: &str) -> Result<usize> {
@@ -450,6 +499,33 @@ fn group_members(client: &Client, group: &str, page: usize) -> Result<Vec<String
         .collect())
 }
 
+fn review_members(client: &Client) -> Result<Vec<String>> {
+    let app = REVIEW_APPS
+        .choose(&mut rand::thread_rng())
+        .copied()
+        .unwrap_or("730");
+    let page = rand::Rng::gen_range(&mut rand::thread_rng(), 1..=25);
+    let text = get_text(
+        client,
+        &format!(
+            "{COMMUNITY}/app/{app}/reviews/?browsefilter=mostrecent&p={page}&l=english"
+        ),
+    )?;
+    let regex = Regex::new(r#"/profiles/(\d{17})/"#)
+        .context("building the review parser")?;
+    let mut ids: Vec<String> = regex
+        .captures_iter(&text)
+        .filter_map(|capture| capture.get(1).map(|value| value.as_str().to_string()))
+        .filter(|id| is_steamid64(id))
+        .collect();
+    ids.sort();
+    ids.dedup();
+    if ids.is_empty() {
+        bail!("no reviewers found on that page");
+    }
+    Ok(ids)
+}
+
 pub fn random_profile(client: &Client, exclude: &HashSet<String>) -> Result<Profile> {
     let mut last_error: Option<String> = None;
 
@@ -480,7 +556,31 @@ pub fn random_profile(client: &Client, exclude: &HashSet<String>) -> Result<Prof
         })();
         match result {
             Ok(profile) => return Ok(profile),
-            Err(error) => last_error = Some(error.to_string()),
+            Err(error) => {
+                let text = error.to_string();
+                last_error = Some(text.clone());
+                if text.contains("429") {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(400));
+            }
+        }
+    }
+
+    if let Ok(mut members) = review_members(client) {
+        members.shuffle(&mut rand::thread_rng());
+        for steamid in members.into_iter().take(6) {
+            if exclude.contains(&steamid) {
+                continue;
+            }
+            if let Ok(profile) = fetch_profile(client, &steamid) {
+                if !exclude.contains(&profile.steamid)
+                    && !profile.avatar.is_empty()
+                    && download_image(client, &profile.avatar).is_ok()
+                {
+                    return Ok(profile);
+                }
+            }
         }
     }
 

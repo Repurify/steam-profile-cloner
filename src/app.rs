@@ -469,7 +469,14 @@ impl App {
                 }
 
                 std::thread::sleep(Duration::from_millis(1400));
-                let fresh = api::fetch_profile(&session.client, &session.steamid)?;
+                let fresh = api::fetch_profile_settled(
+                    &session.client,
+                    &session.steamid,
+                    &session.name,
+                    &session.avatar,
+                    copy_name,
+                    copy_avatar,
+                )?;
                 Ok(DoneInfo { fresh, lines })
             })();
             let _ = tx.send(Msg::Done(result.map_err(|error| error.to_string())));
@@ -570,7 +577,14 @@ impl App {
                     )?;
                 }
                 std::thread::sleep(Duration::from_millis(1400));
-                let fresh = api::fetch_profile(&session.client, &session.steamid)?;
+                let fresh = api::fetch_profile_settled(
+                    &session.client,
+                    &session.steamid,
+                    &session.name,
+                    &session.avatar,
+                    mix.name_profile.is_some(),
+                    mix.data.is_some(),
+                )?;
                 let mut lines = Vec::new();
                 if let Some(profile) = &mix.name_profile {
                     lines.push(format!("name taken from ({})", profile.steamid));
@@ -641,7 +655,14 @@ impl App {
                     &name,
                 )?;
                 std::thread::sleep(Duration::from_millis(1000));
-                let fresh = api::fetch_profile(&session.client, &session.steamid)?;
+                let fresh = api::fetch_profile_settled(
+                    &session.client,
+                    &session.steamid,
+                    &session.name,
+                    &session.avatar,
+                    true,
+                    false,
+                )?;
                 let source_id = regex::Regex::new(r"\((\d{17})\)")
                     .ok()
                     .and_then(|re| re.captures(&source).map(|caps| caps[1].to_string()))
@@ -703,7 +724,14 @@ impl App {
                     &picture.mime,
                 )?;
                 std::thread::sleep(Duration::from_millis(1200));
-                let fresh = api::fetch_profile(&session.client, &session.steamid)?;
+                let fresh = api::fetch_profile_settled(
+                    &session.client,
+                    &session.steamid,
+                    &session.name,
+                    &session.avatar,
+                    false,
+                    true,
+                )?;
                 Ok(DoneInfo {
                     fresh,
                     lines: vec![format!(

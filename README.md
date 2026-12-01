@@ -15,8 +15,10 @@ Steam Community profile writes.
   a SteamID.
 - **Name / Picture / Random URL** toggles — apply only what you select.
 - **Randomize Selected** — generates only the checked fields. Name and picture
-  can come from two different random profiles. The random custom URL is
-  checked against Steam and mutated if taken.
+  can come from two different random profiles. Sources are large public Steam
+  group member lists plus public app-review feeds, so it keeps working when
+  group member lists are rate-limited. The random custom URL is checked
+  against Steam and mutated if taken.
 - **One active preview** — loading a target clears a pending random mix, and
   generating a mix clears the target. Apply always acts on the single visible
   preview: the target, or the random mix.
